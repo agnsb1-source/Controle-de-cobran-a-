@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Business ERP v5 - Mercado Pago</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #f8fafc; padding-bottom: 80px; }
+        .tab-content { display: none; animation: fadeIn 0.3s ease; }
+        .tab-content.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .card { @apply bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm; }
+        .alert-pulse { animation: pulse 2s infinite; }
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.02); } 100% { transform: scale(1); } }
+        .btn-mp { background-color: #009ee3; transition: all 0.3s ease; }
+        .btn-mp:hover { background-color: #007eb5; transform: translateY(-2px); }
+    </style>
+</head>
+<body class="md:pt-20">
+
+    <div id="due-today-alert" class="hidden fixed top-0 left-0 w-full z-[100] p-4">
+        <div class="max-w-xl mx-auto bg-orange-500 text-white p-4 rounded-2xl shadow-2xl flex items-center justify-between alert-pulse">
+            <div class="flex items-center gap-3">
+                <i data-lucide="bell-ring" class="w-6 h-6"></i>
+                <div>
+                    <p class="font-bold text-sm">Atenção! Vencimentos hoje</p>
+                    <p class="text-xs opacity-90" id="due-count-text">Você tem pendências para hoje.</p>
+                </div>
+            </div>
+            <button onclick="closeAlert()" class="bg-white/20 p-1 rounded-lg"><i data-lucide="x" class="w-4 h-4"></i></button>
+        </div>
+    </div>
+
+    <nav class="fixed bottom-0 w-full bg-white border-t border-slate-200 z-50 md:top-0 md:bottom-auto md:border-b h-16 shadow-lg text-slate-400">
+        <div class="max-w-6xl mx-auto flex justify-around items-center h-full px-4">
+            <button onclick="switchTab('finance')" class="nav-item flex flex-col items-center gap-1 text-blue-600 font-bold" id="nav-finance">
+                <i data-lucide="wallet"></i><span class="text-[10px] uppercase">Financeiro</span>
+            </button>
+            <button onclick="switchTab('clients')" class="nav-item flex flex-col items-center gap-1 font-bold" id="nav-clients">
+                <i data-lucide="users"></i><span class="text-[10px] uppercase">Clientes</span>
+            </button>
+            <button onclick="switchTab('products')" class="nav-item flex flex-col items-center gap-1 font-bold" id="nav-products">
+                <i data-lucide="package"></i><span class="text-[10px] uppercase">Produtos</span>
+            </button>
+        </div>
+    </nav>
+
+    <main class="max-w-6xl mx-auto p-4 md:p-8">
+
+        <section id="finance" class="tab-content active">
+            
+            <div class="mb-8">
+                <a href="https://mpago.la/1mWrCz1" target="_blank" class="btn-mp w-full flex items-center justify-between p-5 rounded-[2rem] text-white shadow-lg shadow-blue-100 group">
+                    <div class="flex items-center gap-4">
+                        <div class="bg-white p-2 rounded-xl text-blue-500">
+                            <i data-lucide="external-link"></i>
+                        </div>
+                        <div>
+                            <p class="font-bold">Administrar Mercado Pago</p>
+                            <p class="text-xs opacity-80 text-white">Clique para gerenciar recebimentos externos</p>
+                        </div>
+                    </div>
+                    <i data-lucide="chevron-right" class="group-hover:translate-x-1 transition"></i>
+                </a>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+                <div class="card bg-slate-900 text-white">
+                    <p class="text-slate-400 text-xs font-bold uppercase">Saldo em Caixa</p>
+                    <h2 id="summary-balance" class="text-2xl font-bold">R$ 0,00</h2>
+                </div>
+                <div class="card border-l-4 border-l-emerald-500 text-emerald-600">
+                    <p class="text-slate-400 text-xs font-bold uppercase">Receitas Pagas</p>
+                    <h2 id="summary-income" class="text-xl font-bold">R$ 0,00</h2>
+                </div>
+                <div class="card border-l-4 border-l-rose-500 text-rose-600">
+                    <p class="text-slate-400 text-xs font-bold uppercase">Despesas Pagas</p>
+                    <h2 id="summary-expense" class="text-xl font-bold">R$ 0,00</h2>
+                </div>
+                <div class="card bg-orange-50 border-orange-100 text-orange-600">
+                    <p class="text-orange-400 text-xs font-bold uppercase">A Vencer Geral</p>
+                    <h2 id="summary-pending" class="text-xl font-bold">R$ 0,00</h2>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div class="lg:col-span-5">
+                    <div class="card">
+                        <h3 class="font-bold text-lg mb-4 flex items-center gap-2 text-slate-700">
+                            <i data-lucide="plus-circle" class="text-blue-500"></i> Novo Registro
+                        </h3>
+                        <form onsubmit="addTransaction(event)" class="space-y-3">
+                            <div class="grid grid-cols-2 gap-2">
+                                <select id="f-type" class="p-3 bg-slate-50 rounded-xl font-bold text-sm" onchange="toggleSaleFields()">
+                                    <option value="income">Venda (Entrada)</option>
+                                    <option value="expense">Gasto (Saída)</option>
+                                </select>
+                                <input type="date" id="f-date" class="p-3 bg-slate-50 rounded-xl text-sm" required>
+                            </div>
+                            <div id="sale-fields" class="space-y-3">
+                                <select id="f-client" class="w-full p-3 bg-slate-50 rounded-xl text-sm italic">
+                                    <option value="">Selecionar Cliente...</option>
+                                </select>
+                                <select id="f-product" class="w-full p-3 bg-slate-50 rounded-xl text-sm italic" onchange="autoFillPrice()">
+                                    <option value="">Selecionar Produto...</option>
+                                </select>
+                            </div>
+                            <input type="text" id="f-desc" placeholder="Descrição da Operação" class="w-full p-3 bg-slate-50 rounded-xl text-sm outline-none border border-transparent focus:border-blue-500" required>
+                            <input type="number" id="f-val" placeholder="Valor R$" step="0.01" class="w-full p-3 bg-slate-50 rounded-xl text-sm font-bold" required>
+                            
+                            <label class="flex items-center gap-2 p-3 bg-slate-50 rounded-xl cursor-pointer">
+                                <input type="checkbox" id="f-status" class="w-5 h-5 accent-emerald-500">
+                                <span class="text-sm font-semibold text-slate-600">Confirmar pagamento/recebimento</span>
+                            </label>
+
+                            <div class="grid grid-cols-1 gap-2">
+                                <button type="submit" class="w-full bg-blue-600 text-white p-4 rounded-2xl font-bold shadow-lg shadow-blue-100 hover:bg-blue-700 transition">
+                                    Salvar no Aplicativo
+                                </button>
+                                <a href="https://mpago.la/1mWrCz1" target="_blank" class="w-full btn-mp text-white p-4 rounded-2xl font-bold text-center text-sm flex items-center justify-center gap-2">
+                                    <i data-lucide="credit-card" class="w-4 h-4"></i> Cobrar pelo Mercado Pago
+                                </a>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-7">
+                    <div class="flex items-center justify-between mb-4 px-2">
+                        <h3 class="font-bold text-slate-700">Fluxo de Caixa & Vencimentos</h3>
+                        <span id="date-display" class="text-xs text-slate-400 font-bold uppercase tracking-wider"></span>
+                    </div>
+                    <div id="history-list" class="space-y-3"></div>
+                </div>
+            </div>
+        </section>
+
+        <section id="clients" class="tab-content">
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-6">
+                <div class="md:col-span-4 card h-fit">
+                    <h3 class="font-bold mb-4">Novo Cliente</h3>
+                    <form onsubmit="addClient(event)" class="space-y-3">
+                        <input type="text" id="c-name" placeholder="Nome Completo" class="w-full p-3 bg-slate-50 rounded-xl outline-none" required>
+                        <input type="text" id="c-contact" placeholder="Telefone ou WhatsApp" class="w-full p-3 bg-slate-50 rounded-xl outline-none">
+                        <button class="w-full bg-slate-900 text-white p-3 rounded-xl font-bold">Cadastrar Cliente</button>
+                    </form>
+                </div>
+                <div class="md:col-span-8 card divide-y" id="client-list"></div>
+            </div>
+        </section>
+
+        <section id="products" class="tab-content">
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-6">
+                <div class="md:col-span-4 card h-fit">
+                    <h3 class="font-bold mb-4">Novo Produto</h3>
+                    <form onsubmit="addProduct(event)" class="space-y-3">
+                        <input type="text" id="p-name" placeholder="Nome do Produto" class="w-full p-3 bg-slate-50 rounded-xl outline-none" required>
+                        <input type="number" id="p-price" placeholder="Preço de Venda R$" step="0.01" class="w-full p-3 bg-slate-50 rounded-xl outline-none" required>
+                        <input type="number" id="p-stock" placeholder="Estoque Inicial" class="w-full p-3 bg-slate-50 rounded-xl outline-none" required>
+                        <button class="w-full bg-blue-600 text-white p-3 rounded-xl font-bold">Cadastrar Produto</button>
+                    </form>
+                </div>
+                <div class="md:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-4" id="product-list"></div>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        let db = JSON.parse(localStorage.getItem('erp_pro_v5_db')) || { transactions: [], clients: [], products: [] };
+
+        function switchTab(id) {
+            document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.replace('text-blue-600', 'text-slate-400'));
+            document.getElementById('nav-'+id).classList.replace('text-slate-400', 'text-blue-600');
+            render();
+        }
+
+        function toggleSaleFields() {
+            const type = document.getElementById('f-type').value;
+            document.getElementById('sale-fields').style.display = type === 'income' ? 'block' : 'none';
+        }
+
+        function autoFillPrice() {
+            const pId = document.getElementById('f-product').value;
+            const prod = db.products.find(p => p.id == pId);
+            if(prod) document.getElementById('f-val').value = prod.price;
+        }
+
+        function addClient(e) { e.preventDefault(); db.clients.push({ id: Date.now(), name: document.getElementById('c-name').value, contact: document.getElementById('c-contact').value }); save(e); }
+        function addProduct(e) { e.preventDefault(); db.products.push({ id: Date.now(), name: document.getElementById('p-name').value, price: document.getElementById('p-price').value, stock: parseInt(document.getElementById('p-stock').value) }); save(e); }
+
+        function addTransaction(e) {
+            e.preventDefault();
+            const type = document.getElementById('f-type').value;
+            const prodId = document.getElementById('f-product').value;
+            const newT = {
+                id: Date.now(),
+                type: type,
+                desc: document.getElementById('f-desc').value,
+                val: parseFloat(document.getElementById('f-val').value),
+                date: document.getElementById('f-date').value,
+                client: document.getElementById('f-client').selectedOptions[0]?.text || 'Geral',
+                status: document.getElementById('f-status').checked ? 'paid' : 'pending'
+            };
+            if(type === 'income' && prodId) {
+                const p = db.products.find(x => x.id == prodId);
+                if(p) p.stock--;
+            }
+            db.transactions.unshift(newT);
+            save(e);
+        }
+
+        function save(e) {
+            localStorage.setItem('erp_pro_v5_db', JSON.stringify(db));
+            if(e) e.target.reset();
+            render();
+        }
+
+        function toggleStatus(id) {
+            const t = db.transactions.find(x => x.id == id);
+            t.status = t.status === 'paid' ? 'pending' : 'paid';
+            save();
+        }
+
+        function remove(array, id) {
+            if(confirm("Deseja realmente excluir?")) { db[array] = db[array].filter(x => x.id != id); save(); }
+        }
+
+        function checkDueToday() {
+            const today = new Date().toISOString().split('T')[0];
+            const dueToday = db.transactions.filter(t => t.date === today && t.status === 'pending');
+            const alertDiv = document.getElementById('due-today-alert');
+            if(dueToday.length > 0) {
+                alertDiv.classList.remove('hidden');
+                document.getElementById('due-count-text').innerText = `Você tem ${dueToday.length} conta(s) pendente(s) que vencem hoje!`;
+            } else { alertDiv.classList.add('hidden'); }
+        }
+
+        function closeAlert() { document.getElementById('due-today-alert').classList.add('hidden'); }
+
+        function render() {
+            // Selects
+            document.getElementById('f-client').innerHTML = '<option value="">Cliente...</option>' + db.clients.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+            document.getElementById('f-product').innerHTML = '<option value="">Produto...</option>' + db.products.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+
+            // Totals
+            let bal = 0, inc = 0, exp = 0, pend = 0;
+            document.getElementById('history-list').innerHTML = db.transactions.map(t => {
+                const isPaid = t.status === 'paid';
+                if(isPaid) {
+                    if(t.type === 'income') { inc += t.val; bal += t.val; } else { exp += t.val; bal -= t.val; }
+                } else { pend += t.val; }
+
+                return `
+                <div class="bg-white p-4 rounded-2xl flex items-center justify-between border border-slate-100">
+                    <div class="flex items-center gap-3">
+                        <button onclick="toggleStatus(${t.id})" class="w-7 h-7 rounded-full border-2 ${isPaid ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-200'} flex items-center justify-center transition">
+                            ${isPaid ? '✓' : ''}
+                        </button>
+                        <div>
+                            <p class="font-bold text-sm ${isPaid ? 'text-slate-300 line-through' : 'text-slate-700'}">${t.desc} <small class="text-blue-400 font-normal">| ${t.client}</small></p>
+                            <span class="text-[9px] font-extrabold px-2 py-0.5 rounded ${t.status === 'paid' ? 'bg-emerald-50 text-emerald-500' : 'bg-orange-50 text-orange-500'} uppercase">Venc: ${t.date.split('-').reverse().join('/')}</span>
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <p class="font-extrabold text-sm ${t.type === 'income' ? 'text-emerald-500' : 'text-rose-500'}">R$ ${t.val.toFixed(2)}</p>
+                        <button onclick="remove('transactions', ${t.id})" class="text-slate-200 hover:text-rose-500"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                    </div>
+                </div>`;
+            }).join('');
+
+            document.getElementById('summary-balance').innerText = `R$ ${bal.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`;
+            document.getElementById('summary-income').innerText = `R$ ${inc.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`;
+            document.getElementById('summary-expense').innerText = `R$ ${exp.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`;
+            document.getElementById('summary-pending').innerText = `R$ ${pend.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`;
+
+            // Clients & Products
+            document.getElementById('client-list').innerHTML = db.clients.map(c => `<div class="py-3 flex justify-between"><div><p class="font-bold text-sm">${c.name}</p><p class="text-xs text-slate-400">${c.contact}</p></div><button onclick="remove('clients', ${c.id})" class="text-rose-400 hover:scale-110 transition"><i data-lucide="trash-2" class="w-4 h-4"></i></button></div>`).join('');
+            document.getElementById('product-list').innerHTML = db.products.map(p => `<div class="card relative"><button onclick="remove('products', ${p.id})" class="absolute top-4 right-4 text-slate-200"><i data-lucide="trash" class="w-4 h-4"></i></button><h4 class="font-bold text-slate-700">${p.name}</h4><p class="text-blue-600 font-bold text-lg">R$ ${parseFloat(p.price).toFixed(2)}</p><p class="text-[10px] font-bold text-slate-400 uppercase mt-2">Estoque: ${p.stock} un</p></div>`).join('');
+
+            document.getElementById('date-display').innerText = new Date().toLocaleDateString('pt-br', {day: '2-digit', month: 'long'});
+            lucide.createIcons();
+            checkDueToday();
+        }
+
+        document.getElementById('f-date').valueAsDate = new Date();
+        render();
+    </script>
+</body>
+</html>
